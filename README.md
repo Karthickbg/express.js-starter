@@ -1,6 +1,6 @@
-# Messenger Base
+# Express Base
 
-A TypeScript and Express-based messaging backend for a media-capable scheduler application. It uses PostgreSQL with Prisma for persistent data and Redis for application infrastructure.
+A TypeScript and Express-based bolerplate with sample schema. It uses PostgreSQL with Prisma for persistent data and Redis for application infrastructure.
 
 ## Features
 
