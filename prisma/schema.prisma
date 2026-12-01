@@ -1,0 +1,128 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum attachmentTypes {
+    image
+    video
+    audio
+    file
+}
+
+enum messageTypes {
+    text
+    image
+    video
+    audio
+    file
+}
+
+enum messageStatus {
+    sent
+    delivered
+    read
+}
+
+model User {
+    id                String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    email             String               @unique @db.Citext
+    phoneNumber       String?              @unique @map("phone_number")
+    passwordHash      String?              @map("password_hash")
+    displayName       String?              @map("display_name")
+    username          String?              @unique
+    lastSeenAt        DateTime?            @map("last_seen_at") @db.Timestamptz(6)
+    createdAt         DateTime?            @default(now()) @map("created_at") @db.Timestamptz(6)
+    updatedAt         DateTime?            @default(now()) @map("updated_at") @db.Timestamptz(6)
+    createdConversations Conversation[]    @relation("ConversationCreator")
+    conversationMembers ConversationMember[]
+    messages          Message[]            @relation("MessageSender")
+    messageStatuses   MessageStatus[]
+
+    @@map("users")
+}
+
+model Conversation {
+    id        String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    name      String?
+    isGroup   Boolean?             @default(false) @map("is_group")
+    iconUrl   String?              @map("icon_url")
+    createdBy String?              @map("created_by") @db.Uuid
+    createdAt DateTime?            @default(now()) @map("created_at") @db.Timestamptz(6)
+    updatedAt DateTime?            @default(now()) @map("updated_at") @db.Timestamptz(6)
+    creator   User?                @relation("ConversationCreator", fields: [createdBy], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    members   ConversationMember[]
+    messages  Message[]
+
+    @@map("conversations")
+}
+
+model ConversationMember {
+    conversationId String       @map("conversation_id") @db.Uuid
+    userId         String       @map("user_id") @db.Uuid
+    role           String?      @default("member")
+    joinedAt       DateTime?    @default(now()) @map("joined_at") @db.Timestamptz(6)
+    conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+    user           User         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+    @@id([conversationId, userId])
+    @@map("conversation_members")
+}
+
+model Message {
+    id               String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    conversationId   String?         @map("conversation_id") @db.Uuid
+    senderId         String?         @map("sender_id") @db.Uuid
+    replyToMessageId String?         @map("reply_to_message_id") @db.Uuid
+    type             messageTypes?   @default(text)
+    content          String?
+    createdAt        DateTime?       @default(now()) @map("created_at") @db.Timestamptz(6)
+    updatedAt        DateTime?       @default(now()) @map("updated_at") @db.Timestamptz(6)
+    conversation     Conversation?   @relation(fields: [conversationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+    sender           User?           @relation("MessageSender", fields: [senderId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    replyTo          Message?        @relation("MessageReplies", fields: [replyToMessageId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    replies          Message[]       @relation("MessageReplies")
+    statuses         MessageStatus[]
+    attachments      Attachment[]
+
+    @@map("messages")
+}
+
+model MessageStatus {
+    messageId String       @map("message_id") @db.Uuid
+    userId    String       @map("user_id") @db.Uuid
+    status    messageStatus? @default(sent)
+    updatedAt DateTime?    @default(now()) @map("updated_at") @db.Timestamptz(6)
+    message   Message      @relation(fields: [messageId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+    user      User         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+    @@id([messageId, userId])
+    @@map("message_statuses")
+}
+
+model Attachment {
+    id        String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    messageId String?         @map("message_id") @db.Uuid
+    type      attachmentTypes
+    fileName  String          @map("file_name")
+    fileSize  BigInt          @map("file_size")
+    url       String
+    createdAt DateTime?       @default(now()) @map("created_at") @db.Timestamptz(6)
+    message   Message?        @relation(fields: [messageId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+    @@map("attachments")
+}
+
+model OutboxEvent {
+    id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    payload     Json      @db.JsonB
+    attempts    Int?      @default(0)
+    availableAt DateTime? @default(now()) @map("available_at") @db.Timestamptz(6)
+    lockedUntil DateTime? @map("locked_until") @db.Timestamptz(6)
+    createdAt   DateTime? @default(now()) @map("created_at") @db.Timestamptz(6)
+
+    @@map("outbox_events")
+}
